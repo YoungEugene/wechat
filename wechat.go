@@ -9,6 +9,8 @@ import (
 	"github.com/silenceper/wechat/v2/aispeech"
 	aispeechConfig "github.com/silenceper/wechat/v2/aispeech/config"
 	"github.com/silenceper/wechat/v2/cache"
+	"github.com/silenceper/wechat/v2/minigame"
+	gameConfig "github.com/silenceper/wechat/v2/minigame/config"
 	"github.com/silenceper/wechat/v2/miniprogram"
 	miniConfig "github.com/silenceper/wechat/v2/miniprogram/config"
 	"github.com/silenceper/wechat/v2/officialaccount"
@@ -63,6 +65,14 @@ func (wc *Wechat) GetMiniProgram(cfg *miniConfig.Config) *miniprogram.MiniProgra
 		cfg.Cache = wc.cache
 	}
 	return miniprogram.NewMiniProgram(cfg)
+}
+
+// GetMiniGame 获取小游戏实例
+func (wc *Wechat) GetMiniGame(cfg *gameConfig.Config) *minigame.MiniGame {
+	if cfg.Cache == nil {
+		cfg.Cache = wc.cache
+	}
+	return minigame.NewMiniGame(cfg)
 }
 
 // GetPay 获取微信支付的实例
