@@ -10,7 +10,11 @@ import (
 	"github.com/silenceper/wechat/v2/util"
 )
 
-const gameMsgSecCheckURL = "https://api.weixin.qq.com/wxa/game/content_spam/msg_sec_check?access_token=%s"
+const (
+	gameMsgSecCheckURL = "https://api.weixin.qq.com/wxa/game/content_spam/msg_sec_check?access_token=%s"
+	gameMediaCheckURL  = "https://api.weixin.qq.com/wxa/game/content_spam/media_check_sync?access_token=%s"
+	gameMediaTypeImage = 2
+)
 
 // Security 小游戏内容安全
 type Security struct {
@@ -22,7 +26,7 @@ func NewSecurity(ctx *context.Context) *Security {
 	return &Security{ctx}
 }
 
-// MsgScene 文本检测场景
+// MsgScene 内容检测场景，文本和图片接口使用同一组枚举
 type MsgScene uint8
 
 const (
@@ -38,7 +42,7 @@ const (
 	MsgSceneChat
 )
 
-// CheckSuggest 文本检测建议
+// CheckSuggest 内容检测建议
 type CheckSuggest string
 
 const (
@@ -48,7 +52,7 @@ const (
 	CheckSuggestPass CheckSuggest = "pass"
 )
 
-// CheckLabel 文本检测命中标签
+// CheckLabel 内容检测命中标签
 type CheckLabel int
 
 const (
@@ -134,5 +138,70 @@ func (security *Security) GameMsgSecCheckContext(ctx context2.Context, in *GameM
 	}
 
 	err = util.DecodeWithError(response, &res, "security.GameMsgSecCheck")
+	return
+}
+
+// GameMediaCheckRequest 图片内容安全识别请求。接口版本和媒体类型固定为 2，由 SDK 设置
+type GameMediaCheckRequest struct {
+	OpenID   string   `json:"openid"`    // 用户的 openid
+	Scene    MsgScene `json:"scene"`     // 场景枚举值（1 资料；2 评论；3 论坛；4 社交日志；5 聊天）
+	MediaURL string   `json:"media_url"` // 可被微信下载的图片 URL，单个文件不超过 10MB
+}
+
+// GameMediaCheckResponse 图片内容安全识别响应
+type GameMediaCheckResponse struct {
+	util.CommonError
+	TraceID string                 `json:"trace_id"` // 唯一请求标识
+	Result  GameMediaCheckResult   `json:"result"`   // 综合结果
+	Detail  []GameMediaCheckDetail `json:"detail"`   // 详细检测结果
+}
+
+// GameMediaCheckResult 图片内容安全识别综合结果
+type GameMediaCheckResult struct {
+	Suggest CheckSuggest `json:"suggest"` // 检测建议
+	Label   CheckLabel   `json:"label"`   // 命中标签
+}
+
+// GameMediaCheckDetail 单项图片检测策略的结果
+type GameMediaCheckDetail struct {
+	Strategy string       `json:"strategy"` // 策略类型
+	ErrCode  int64        `json:"errcode"`  // 仅当该值为 0 时，该项结果有效
+	Suggest  CheckSuggest `json:"suggest"`  // 检测建议
+	Label    CheckLabel   `json:"label"`    // 命中标签
+	Prob     uint         `json:"prob"`     // 置信度（0-100）
+}
+
+// GameMediaCheck 同步检测小游戏图片内容
+func (security *Security) GameMediaCheck(in *GameMediaCheckRequest) (res GameMediaCheckResponse, err error) {
+	return security.GameMediaCheckContext(context2.Background(), in)
+}
+
+// GameMediaCheckContext 同步检测小游戏图片内容，支持超时和取消
+func (security *Security) GameMediaCheckContext(ctx context2.Context, in *GameMediaCheckRequest) (res GameMediaCheckResponse, err error) {
+	if in == nil {
+		return res, errors.New("security.GameMediaCheck: request is nil")
+	}
+
+	accessToken, err := security.GetAccessTokenContext(ctx)
+	if err != nil {
+		return
+	}
+
+	req := struct {
+		GameMediaCheckRequest
+		Version   uint `json:"version"`
+		MediaType uint `json:"media_type"`
+	}{
+		GameMediaCheckRequest: *in,
+		Version:               2,
+		MediaType:             gameMediaTypeImage,
+	}
+	uri := fmt.Sprintf(gameMediaCheckURL, url.QueryEscape(accessToken))
+	response, err := util.PostJSONContext(ctx, uri, req)
+	if err != nil {
+		return
+	}
+
+	err = util.DecodeWithError(response, &res, "security.GameMediaCheck")
 	return
 }
